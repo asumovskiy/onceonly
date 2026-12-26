@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OnceOnly · Проверка идемпотентности</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap header-inner">
+      <a class="brand" href="#lab"><img src="/logo.svg" alt="" width="36" height="36">OnceOnly</a>
+      <nav aria-label="Разделы">
+        <a href="#lab" aria-current="page"><svg><use href="/icons.svg#lab"/></svg>Стенд</a>
+        <a href="#history"><svg><use href="/icons.svg#clock"/></svg>История</a>
+      </nav>
+      <span id="connection" class="connection" role="status">Проверка API</span>
+      <button id="help" class="link-button" aria-label="Справка API"><svg><use href="/icons.svg#code"/></svg><span>Справка API</span></button>
+    </div>
+  </header>
+  <main class="wrap">
+    <div id="error" class="error" role="alert" hidden></div>
+    <section id="lab" aria-label="Стенд">
+      <div class="intro">
+        <div>
+          <h1>Проверка идемпотентности</h1>
+          <p>Сколько раз изменится остаток товара, если повторить запрос к API?</p>
+        </div>
+        <div class="actions">
+          <div class="export">
+            <button type="button" class="button" id="export" aria-expanded="false" aria-controls="downloads" disabled>
+              <svg><use href="/icons.svg#download"/></svg>Экспорт<svg class="small"><use href="/icons.svg#chevron"/></svg>
+            </button>
+            <div id="downloads" class="popover" hidden>
+              <a id="json" download><svg><use href="/icons.svg#code"/></svg>Отчёт JSON</a>
+              <a id="csv" download><svg><use href="/icons.svg#list"/></svg>Журнал CSV</a>
+            </div>
+          </div>
+          <button type="submit" class="button primary" form="settings" id="run" disabled>
+            <svg><use href="/icons.svg#play"/></svg><span>Запустить тест</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="layout">
+        <form id="settings" class="card settings">
+          <fieldset id="options">
+            <div class="scenario-group">
+              <h2><svg><use href="/icons.svg#layers"/></svg>Сценарий</h2>
+              <div class="choices" role="radiogroup" aria-label="Сценарий">
+                <label class="choice">
+                  <input type="radio" name="scenario" value="parallel" checked>
+                  <svg><use href="/icons.svg#parallel"/></svg>
+                  <span><strong>Параллельные запросы</strong><small>Один ключ, одинаковые данные</small></span>
+                </label>
+                <label class="choice">
+                  <input type="radio" name="scenario" value="timeout">
+                  <svg><use href="/icons.svg#timeout"/></svg>
+                  <span><strong>Потеря ответа</strong><small>Повтор после тайм-аута</small></span>
+                </label>
+                <label class="choice">
+                  <input type="radio" name="scenario" value="conflict">
+                  <svg><use href="/icons.svg#conflict"/></svg>
+                  <span><strong>Конфликт данных</strong><small>Один ключ, разное количество</small></span>
+                </label>
+                <label class="choice">
+                  <input type="radio" name="scenario" value="unique">
+                  <svg><use href="/icons.svg#unique"/></svg>
+                  <span><strong>Разные ключи</strong><small>Новый ключ на каждый запрос</small></span>
+                </label>
+              </div>
+            </div>
+            <div class="params">
+              <div class="split">
+                <h2><svg><use href="/icons.svg#sliders"/></svg>Параметры</h2>
+                <button type="reset" class="text-action" id="reset"><svg class="small"><use href="/icons.svg#refresh"/></svg>Сбросить</button>
+              </div>
+              <div class="count-title">Количество запросов</div>
+              <div class="segments" role="radiogroup" aria-label="Количество запросов">
+                <label><input type="radio" name="planned" value="2">2</label>
+                <label><input type="radio" name="planned" value="5">5</label>
+                <label><input type="radio" name="planned" value="10">10</label>
+                <label><input type="radio" name="planned" value="20" checked>20</label>
+                <label><input type="radio" name="planned" value="50">50</label>
+              </div>
+              <div class="split param">
+                <label for="quantity">Единиц за запрос</label>
+                <div class="stepper">
+                  <button type="button" data-step="-1" aria-label="Уменьшить количество"><svg><use href="/icons.svg#minus"/></svg></button>
+                  <input type="number" inputmode="numeric" id="quantity" name="quantity" value="1" min="1" max="100" required>
+                  <button type="button" data-step="1" aria-label="Увеличить количество"><svg><use href="/icons.svg#plus"/></svg></button>
+                </div>
+              </div>
+              <div class="split param">
+                <label for="stock">Начальный остаток</label>
+                <div class="stepper">
+                  <button type="button" data-step="-1" aria-label="Уменьшить остаток"><svg><use href="/icons.svg#minus"/></svg></button>
+                  <input type="number" inputmode="numeric" id="stock" name="stock" value="100" min="1" max="1000" required>
+                  <button type="button" data-step="1" aria-label="Увеличить остаток"><svg><use href="/icons.svg#plus"/></svg></button>
+                </div>
+              </div>
+              <div class="note"><svg><use href="/icons.svg#info"/></svg>Каждый тест использует отдельный склад.</div>
+              <button type="submit" class="button primary mobile-run"><svg><use href="/icons.svg#play"/></svg>Запустить тест</button>
+            </div>
+          </fieldset>
+        </form>
+
+        <section class="card result" aria-label="Результат теста">
+          <div class="diagram" id="diagram">
+            <div class="split">
+              <h2><svg><use href="/icons.svg#pulse"/></svg>Поток запросов</h2>
+              <span id="phase" class="phase" role="status">Подключение</span>
+            </div>
+            <div class="illustration">
+              <img src="/flow.svg" alt="" width="820" height="150">
+              <svg class="signals" viewBox="0 0 820 150" aria-hidden="true">
+                <path d="M176 39H225C275 39 276 73 331 73H355M174 55H214C273 55 266 75 330 75H355M174 75H355M174 95H214C273 95 266 75 330 75H355M166 111H225C275 111 276 77 331 77H355"/>
+                <path d="M466 75H627"/>
+              </svg>
+            </div>
+            <div id="counts" class="counts" aria-live="polite">
+              <span id="requests">Запросы</span><span id="keys">Ключи</span><span id="reservations">Резервы</span>
+            </div>
+          </div>
+          <div class="metrics">
+            <div class="metric stock">
+              <span class="tile"><svg><use href="/icons.svg#box"/></svg></span>
+              <span>Остаток на складе<strong id="remaining">100 шт.</strong></span>
+            </div>
+            <div class="metric replayed"><span class="tile"><svg><use href="/icons.svg#loop"/></svg></span><span>Повторы<strong id="replays">…</strong></span></div>
+            <div class="metric conflict"><span class="tile"><svg><use href="/icons.svg#alert"/></svg></span><span>Конфликты<strong id="conflicts">…</strong></span></div>
+            <div class="metric unavailable"><span class="tile"><svg><use href="/icons.svg#block"/></svg></span><span>Нет товара<strong id="rejected">…</strong></span></div>
+          </div>
+        </section>
+
+        <section class="card journal" aria-label="Журнал запросов">
+          <div class="split journal-head">
+            <h2>Журнал запросов <span id="total" class="badge">0</span></h2>
+            <div class="journal-tools">
+              <label class="dropdown">
+                <svg class="small"><use href="/icons.svg#filter"/></svg>
+                <select id="filter" aria-label="Фильтр результатов">
+                  <option value="all">Все результаты</option>
+                  <option value="created">Резервы</option>
+                  <option value="replayed">Повторы</option>
+                  <option value="conflict">Конфликты</option>
+                  <option value="unavailable">Нет товара</option>
+                  <option value="delayed">С задержкой</option>
+                </select>
+                <svg class="small"><use href="/icons.svg#chevron"/></svg>
+              </label>
+              <button class="square" type="button" id="reload" title="Обновить журнал" aria-label="Обновить журнал"><svg><use href="/icons.svg#refresh"/></svg></button>
+            </div>
+          </div>
+          <div id="explanation" class="explanation" hidden></div>
+          <div class="scroll" id="journal-wrap">
+            <table aria-label="Результаты запросов">
+              <thead><tr><th>№</th><th>Ключ</th><th class="optional">Ед.</th><th>Результат</th><th>HTTP</th><th class="balance">Остаток</th><th class="timing" title="Время до записи в журнал, включая ожидание блокировки">Решение</th><th></th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+            <div class="empty" id="empty" hidden></div>
+          </div>
+        </section>
+      </div>
+    </section>
+    <section id="history" hidden>
+      <div class="intro">
+        <div><h1>История тестов</h1><p>Последние 40 запусков. Выберите два теста, чтобы сравнить результаты.</p></div>
+        <div class="actions">
+          <button class="button" id="update-history"><svg><use href="/icons.svg#refresh"/></svg>Обновить</button>
+          <button class="button primary" id="compare" disabled><svg><use href="/icons.svg#layers"/></svg>Сравнить</button>
+        </div>
+      </div>
+      <div class="card history-list">
+        <table aria-label="История тестов">
+          <thead><tr><th></th><th>Запуск</th><th>Сценарий</th><th>Запросы</th><th class="optional">Ключи</th><th>Резервы</th><th class="balance">Остаток</th><th></th></tr></thead>
+          <tbody id="history-rows"></tbody>
+        </table>
+        <div class="empty" id="empty-history" hidden>Запустите первый тест на стенде.</div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="drawer" aria-labelledby="drawer-title">
+    <div class="split dialog-head"><h2 id="drawer-title"></h2><button class="square dismiss" aria-label="Закрыть" autofocus><svg><use href="/icons.svg#close"/></svg></button></div>
+    <div id="detail" class="dialog-body"></div>
+    <div class="dialog-actions" id="retry-actions">
+      <button class="button primary" id="retry"><svg><use href="/icons.svg#refresh"/></svg>Повторить запрос</button>
+    </div>
+  </dialog>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <div class="split dialog-head"><h2 id="guide-title">Как работает OnceOnly</h2><button class="square dismiss" aria-label="Закрыть" autofocus><svg><use href="/icons.svg#close"/></svg></button></div>
+    <div class="dialog-body">
+      <p>В одном тесте у склада один вид товара. Каждый запрос передаёт количество и ключ операции в заголовке <code>Idempotency-Key</code>.</p>
+      <h3>1. Создайте отдельный склад</h3>
+      <pre>POST /api/runs
+Content-Type: application/json
+
+{"stock": 100}</pre>
+      <h3>2. Подставьте полученный <code>id</code> и создайте резерв</h3>
+      <pre>POST /api/runs/{id}/reservations
+Content-Type: application/json
+Idempotency-Key: order-17
+
+{"quantity": 1}</pre>
+      <h3>3. Повторите запрос</h3>
+      <p>Если ключ и количество совпали, сервер вернёт прежний статус и тело ответа с заголовком <code>Idempotency-Replayed: true</code>. Остаток сохранится.</p>
+      <p>Другое количество с тем же ключом даст <code>409 key_mismatch</code>. С новым ключом сервер попробует создать ещё один резерв.</p>
+      <p>При нехватке товара сервер запомнит отказ <code>409 insufficient_stock</code>. Повтор вернёт тот же отказ.</p>
+      <h3>Что показывает журнал</h3>
+      <p>Запросы пронумерованы в порядке записи. Столбец «Решение» показывает время на сервере до записи в журнал, включая ожидание SQLite. Искусственная задержка ответа в это время не входит.</p>
+      <p>Выберите строку, чтобы увидеть запрос и ответ. Кнопка «Повторить запрос» отправит его ещё раз на тот же склад. На один тест доступно 200 попыток.</p>
+      <a class="inline-link" href="/openapi.json" target="_blank" rel="noopener">Схема OpenAPI <svg><use href="/icons.svg#external"/></svg></a>
+    </div>
+  </dialog>
+  <dialog id="comparison" aria-labelledby="compare-title">
+    <div class="split dialog-head"><h2 id="compare-title">Сравнение тестов</h2><button class="square dismiss" aria-label="Закрыть" autofocus><svg><use href="/icons.svg#close"/></svg></button></div>
+    <div id="compared" class="dialog-body"></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>
