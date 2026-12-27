@@ -1,8 +1,8 @@
 # OnceOnly
 
-A warehouse reserves the last unit of an item. The response takes too long, so the client sends the same request again. Should it get a second reservation, an out-of-stock error, or the original receipt?
+OnceOnly is a local FastAPI lab for trying repeated HTTP requests against an inventory stored in SQLite. Each run starts with a separate stock count. A retry can return a receipt showing 99 units even if another order has since brought inventory down to 98. The journal records both values.
 
-OnceOnly is a local FastAPI service and browser lab for exploring that question. Each run starts with a fresh inventory. The browser sends individual HTTP requests; the journal shows what SQLite committed for each one.
+The chart plots server decision time in the order SQLite recorded the requests. Select a bar to inspect the request and response. A replay or conflict links back to the first decision for that key. The chart excludes any artificial response delay after the transaction commits.
 
 ![Twenty requests with one key produced one reservation and nineteen replays](docs/onceonly.png)
 

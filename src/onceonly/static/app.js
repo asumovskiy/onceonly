@@ -1,11 +1,11 @@
 import {count, describe, getData, preview, reserve, results, scenarios, sendBatch, start} from './lab.js';
+import {clearTrace, drawTrace, highlightAttempt, timeSpent} from './trace.js';
 
 const $ = id => document.getElementById(id);
 const settings = $('settings');
 const shortTime = new Intl.DateTimeFormat('ru-RU', {
   day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
 });
-const decimal = new Intl.NumberFormat('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 let active = null;
 let selected = null;
 let busy = false;
@@ -123,17 +123,17 @@ function prepare() {
   const config = spec();
   controls(false);
   phase('Готов к запуску');
-  $('diagram').classList.remove('animate');
+  clearTrace(preview(config));
   $('requests').textContent = count(config.planned, 'запрос', 'запроса', 'запросов');
   $('keys').textContent = config.scenario === 'unique' ? 'Разные ключи' : 'Один ключ';
-  $('reservations').textContent = 'Склад';
+  $('reservations').textContent = Number.isFinite(config.quantity) ? `По ${config.quantity} шт.` : '';
   $('remaining').textContent = `${Number.isFinite(config.stock) ? config.stock : '?'} шт.`;
   for (const id of ['replays', 'conflicts', 'rejected']) $(id).textContent = '0';
   $('total').textContent = '0';
   $('filter').value = 'all';
   $('rows').replaceChildren();
   $('explanation').hidden = true;
-  $('empty').replaceChildren(el('strong', scenarios[config.scenario]), preview(config));
+  $('empty').textContent = 'После запуска здесь появятся запросы и ответы сервера.';
   $('empty').hidden = false;
   $('journal-wrap').scrollTop = 0;
   displayError(null);
@@ -150,18 +150,19 @@ function outcome(attempt) {
   return tag;
 }
 
-function timeSpent(attempt) {
-  return `${decimal.format(attempt.elapsed_us / 1000)} мс`;
-}
-
 function journal() {
   if (!active) return;
   const filter = $('filter').value;
+  const current = $('bars').querySelector('[aria-current]')?.dataset.number;
   const attempts = active.attempts.filter(a => filter === 'all' || a.outcome === filter ||
     (filter === 'delayed' && a.delay_ms));
   const rows = document.createDocumentFragment();
   for (const a of attempts) {
     const tr = el('tr');
+    tr.dataset.number = a.number;
+    if (String(a.number) === current) tr.setAttribute('aria-current', 'true');
+    tr.addEventListener('pointerenter', () => highlightAttempt(a.number));
+    tr.addEventListener('focusin', () => highlightAttempt(a.number));
     const open = () => showAttempt(a);
     tr.addEventListener('click', event => { if (!event.target.closest('button')) open(); });
     const key = makeButton(a.key, 'key', open);
@@ -191,6 +192,8 @@ function showRun(run) {
   const complete = run.total >= run.planned;
   phase(complete ? 'Тест завершён' : `${run.total} из ${run.planned} записано`, complete ? 'done' : 'partial');
   metrics(run);
+  $('rows').replaceChildren();
+  drawTrace(run.attempts, showAttempt);
   $('explanation').textContent = describe(run);
   $('explanation').hidden = !$('explanation').textContent;
   for (const type of ['csv', 'json']) $(type).href = `/api/runs/${run.id}/export?format=${type}`;
@@ -224,7 +227,7 @@ async function launch(event) {
   try {
     run = await start(config);
     active = null;
-    $('diagram').classList.remove('animate');
+    clearTrace('Ожидание записей из журнала SQLite…');
     $('empty').hidden = false;
     $('empty').textContent = 'Ждём ответы API…';
     $('filter').value = 'all';
@@ -235,16 +238,18 @@ async function launch(event) {
     status(0);
     const timedOut = await sendBatch(run, status);
     showRun(await getData(`/api/runs/${run.id}`));
-    $('diagram').classList.add('animate');
     if (timedOut) notice('Клиент прервал ожидание первого ответа и отправил повтор.');
-    if (window.matchMedia('(max-width: 1000px)').matches && window.scrollY > 80) {
+    if (window.matchMedia('(max-width: 1000px)').matches && location.hash !== '#history') {
       $('diagram').scrollIntoView({block: 'start'});
     }
   } catch (error) {
     phase('Запуск прерван', 'partial');
     if (run) {
       try { showRun(await getData(`/api/runs/${run.id}`)); }
-      catch { $('empty').textContent = 'Результат можно проверить в истории после подключения.'; }
+      catch {
+        clearTrace('Не удалось загрузить журнал.');
+        $('empty').textContent = 'Результат можно проверить в истории после подключения.';
+      }
     }
     displayError(error);
   } finally {
@@ -268,7 +273,7 @@ function codeBlock(title, value) {
   $('detail').append(line, el('pre', value));
 }
 
-function showAttempt(a) {
+function showAttempt(a, back = null) {
   if (busy) return;
   selected = a;
   $('drawer-title').textContent = `Запрос №${a.number}`;
@@ -282,11 +287,20 @@ function showAttempt(a) {
   detail.replaceChildren(outcome(a), facts);
   const notes = {
     created: 'Сервер создал резерв и сохранил ответ в одной транзакции.',
-    replayed: 'Сервер вернул сохранённый ответ. Поле remaining в ответе показывает остаток в момент первого решения.',
+    replayed: 'Сервер вернул сохранённый ответ. Поле remaining в нём показывает остаток при первом обращении с этим ключом.',
     conflict: 'Для этого ключа уже записано другое количество. Новый резерв не создан.',
     unavailable: 'Остаток меньше запрошенного количества. Сервер запомнил этот отказ.',
   };
   detail.append(el('p', notes[a.outcome]));
+  if (a.outcome === 'replayed' && a.remaining !== a.response.remaining) {
+    detail.append(el('p', `На складе осталось ${a.remaining} шт. В сохранённом ответе указано ${a.response.remaining} шт. на момент первого решения.`));
+  }
+  const original = active.attempts.find(row => row.key === a.key);
+  if (back) {
+    detail.append(makeButton(`Вернуться к запросу №${back.number}`, 'inline-link', () => showAttempt(back)));
+  } else if (original.number !== a.number) {
+    detail.append(makeButton(`Открыть исходный запрос №${original.number}`, 'inline-link', () => showAttempt(original, a)));
+  }
   if (a.delay_ms) detail.append(el('p', `Ответ задержан на ${a.delay_ms} мс после записи в базу.`));
   const request = `POST /api/runs/${active.id}/reservations\nContent-Type: application/json\nIdempotency-Key: ${a.key}\n\n${JSON.stringify({quantity: a.quantity})}`;
   const response = `HTTP ${a.status}\nIdempotency-Replayed: ${a.outcome === 'replayed'}\nX-Attempt-Number: ${a.number}\n\n${JSON.stringify(a.response, null, 2)}`;
@@ -294,7 +308,8 @@ function showAttempt(a) {
   codeBlock('Ответ сервера', response);
   $('retry').disabled = active.total >= 200;
   if (active.total >= 200) detail.append(el('p', 'Журнал заполнен. Запустите новый тест.'));
-  $('drawer').showModal();
+  if (!$('drawer').open) $('drawer').showModal();
+  else $('drawer').querySelector('.dismiss').focus();
   detail.scrollTop = 0;
 }
 

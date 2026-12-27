@@ -182,5 +182,5 @@ def test_offline_assets_are_served(client):
     page = client.get("/")
     assert page.status_code == 200 and 'id="run"' in page.text
     assert "default-src 'self'" in page.headers["content-security-policy"]
-    for name in ["app.js", "lab.js", "app.css", "flow.svg", "fonts/inter-latin.woff2"]:
+    for name in ["app.js", "lab.js", "app.css", "trace.js", "fonts/inter-latin.woff2"]:
         assert client.get("/" + name).status_code == 200

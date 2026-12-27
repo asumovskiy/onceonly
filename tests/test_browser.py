@@ -110,7 +110,7 @@ def test_mobile_unique_requests_and_shortage(page):
     page.locator('input[value="50"]').check()
     page.fill("#stock", "7")
     page.fill("#quantity", "2")
-    page.locator(".mobile-run").click()
+    page.locator("#run").click()
     page.locator("#phase.done").wait_for()
     assert page.locator("#rows .created").count() == 3
     assert page.locator("#rejected").inner_text() == "47"
@@ -118,3 +118,83 @@ def test_mobile_unique_requests_and_shortage(page):
     page.locator("#reset").click()
     assert page.input_value("#quantity") == "1" and page.input_value("#stock") == "100"
     assert page.locator("#rows tr").count() == 0
+    assert page.locator("#trace").is_hidden()
+    assert page.locator("#bars button").count() == 0
+
+
+def test_trace_uses_committed_order_and_elapsed_time(page):
+    run_test(page, "parallel")
+    report = page.request.get(page.locator("#json").evaluate("link => link.href")).json()
+    attempts = report["attempts"]
+    bars = page.locator("#bars button")
+    assert bars.count() == len(attempts) == 20
+    peak = max(row["elapsed_us"] for row in attempts)
+    heights = bars.evaluate_all(
+        "buttons => buttons.map(b => parseFloat(b.firstChild.style.height))"
+    )
+    assert heights == pytest.approx([100 * row["elapsed_us"] / peak for row in attempts], rel=1e-5)
+    page.select_option("#filter", "created")
+    assert bars.count() == 20 and page.locator("#rows tr").count() == 1
+    bars.first.focus()
+    page.keyboard.press("End")
+    assert "№20" in page.locator("#reading").inner_text()
+    assert page.locator('#bars [tabindex="0"]').count() == 1
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("Enter")
+    assert page.locator("#drawer-title").inner_text() == "Запрос №19"
+    page.locator("#detail .inline-link").click()
+    assert page.locator("#drawer-title").inner_text() == "Запрос №1"
+    page.locator("#detail .inline-link").click()
+    assert page.locator("#drawer-title").inner_text() == "Запрос №19"
+    page.keyboard.press("Escape")
+    page.keyboard.press("Home")
+    page.keyboard.press("ArrowRight")
+    assert page.locator("#bars [aria-current]").inner_text() == "2"
+
+
+def test_plot_and_journal_share_the_current_request(page):
+    run_test(page, "parallel")
+    page.locator("#bars button").first.focus()
+    page.keyboard.press("End")
+    assert page.locator("#rows [aria-current]").get_attribute("data-number") == "20"
+    assert page.locator("#journal-wrap").evaluate("e => e.scrollTop") > 0
+    page.locator("#rows .key").nth(3).focus()
+    assert page.locator("#bars [aria-current]").inner_text() == "4"
+    page.select_option("#filter", "created")
+    assert page.locator("#rows [aria-current]").count() == 0
+    page.select_option("#filter", "all")
+    assert page.locator("#rows [aria-current]").get_attribute("data-number") == "4"
+
+
+def test_replayed_receipt_and_current_balance_can_differ(page):
+    page.locator('input[value="unique"]').check()
+    page.locator('input[name="planned"][value="2"]').check()
+    page.locator("#run").click()
+    page.locator("#phase.done").wait_for()
+    page.locator("#bars button").first.click()
+    page.locator("#retry").click()
+    page.locator("#drawer").wait_for(state="hidden")
+    assert page.locator("#bars button").count() == 3
+    page.locator("#bars button").last.click()
+    assert "На складе осталось 98 шт." in page.locator("#detail").inner_text()
+    assert '"remaining": 99' in page.locator("#detail pre").last.inner_text()
+    assert "№1" in page.locator("#detail .inline-link").inner_text()
+
+
+def test_trace_for_incomplete_run_and_repeated_refusal(page):
+    base = page.url.rstrip("/") + "/api/runs"
+    run_id = page.request.post(base, data={"planned": 5, "stock": 1}).json()["id"]
+    url = f"{base}/{run_id}/reservations"
+    for key, quantity in [("one", 1), ("two", 2), ("two", 2), ("two", 1)]:
+        page.request.post(url, data={"quantity": quantity}, headers={"Idempotency-Key": key})
+    page.reload()
+    page.locator("#phase.partial").wait_for()
+    assert page.locator("#bars button").count() == 4
+    page.locator("#bars .replayed").click()
+    assert "Повтор запроса №2" in page.locator("#reading").inner_text()
+    assert "HTTP 409" in page.locator("#detail pre").last.inner_text()
+    page.keyboard.press("Escape")
+    page.locator("#bars .conflict").click()
+    assert "key_mismatch" in page.locator("#detail pre").last.inner_text()
+    page.locator("#detail .inline-link").click()
+    assert "insufficient_stock" in page.locator("#detail pre").last.inner_text()
